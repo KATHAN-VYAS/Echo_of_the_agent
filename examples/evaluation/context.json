@@ -1,0 +1,54 @@
+{
+  "run_id": "fixture-echo",
+  "runtime_events": [
+    {
+      "id": "cargo-exec",
+      "event_type": "execve",
+      "source": "agentprov_ebpf",
+      "process_id": "fixture-process",
+      "payload": {
+        "payload": {
+          "raw": {
+            "comm": "cargo",
+            "argv": [
+              "cargo",
+              "check"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "old-archive",
+      "event_type": "file_write",
+      "source": "agentprov_ebpf",
+      "process_id": "fixture-process",
+      "payload": {
+        "payload": {
+          "raw": {
+            "path": "/fixture/registry/cache/index/demo-lib-1.0.0.crate"
+          }
+        }
+      }
+    },
+    {
+      "id": "current-source",
+      "event_type": "file_open",
+      "source": "agentprov_ebpf",
+      "process_id": "fixture-process",
+      "payload": {
+        "payload": {
+          "raw": {
+            "path": "/fixture/registry/src/index/demo-lib-1.1.0/src/lib.rs"
+          }
+        }
+      }
+    }
+  ],
+  "file_changes": [
+    {
+      "path": "Cargo.toml",
+      "change_type": "modified"
+    }
+  ]
+}

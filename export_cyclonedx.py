@@ -50,13 +50,22 @@ def make_component(resource: dict[str, Any]) -> Component:
     identity = resource.get("identity", {})
     purl = None
     if resource_type == "package" and identity.get("ecosystem") == "PyPI":
-        purl = PackageURL(type="pypi", name=resource["name"])
+        purl = PackageURL(type="pypi", name=resource["name"], version=identity.get("version"))
     elif resource_type == "package" and identity.get("ecosystem") == "Cargo":
         purl = PackageURL(
             type="cargo",
             name=resource["name"],
             version=identity.get("version"),
         )
+    elif resource_type == "package" and identity.get("ecosystem") in {"npm", "RubyGems", "Go"}:
+        ecosystem = identity["ecosystem"]
+        name = resource["name"]
+        namespace = None
+        if ecosystem == "npm" and name.startswith("@") and "/" in name:
+            namespace, name = name.split("/", 1)
+        elif ecosystem == "Go" and "/" in name:
+            namespace, name = name.rsplit("/", 1)
+        purl = PackageURL(type={"npm":"npm", "RubyGems":"gem", "Go":"golang"}[ecosystem], namespace=namespace, name=name, version=identity.get("version"))
 
     hashes = []
     sha256 = identity.get("sha256")
@@ -65,6 +74,7 @@ def make_component(resource: dict[str, Any]) -> Component:
 
     return Component(
         name=resource["name"],
+        version=identity.get("version"),
         type=component_type,
         bom_ref=resource["resource_id"],
         purl=purl,

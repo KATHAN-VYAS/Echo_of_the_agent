@@ -192,7 +192,6 @@ class InventoryBuilderTest(unittest.TestCase):
             {
                 "downloaded",
                 "read_during_build",
-                "temporary_not_in_final_lockfile",
             },
         )
         self.assertTrue(
@@ -261,7 +260,7 @@ class InventoryBuilderTest(unittest.TestCase):
             for claim in resources["package:cargo/darling@0.24.1"]["lifecycle"]
         }
 
-        self.assertEqual(states, {"downloaded", "temporary_not_in_final_lockfile"})
+        self.assertEqual(states, {"downloaded"})
 
 
 if __name__ == "__main__":

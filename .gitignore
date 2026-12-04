@@ -277,6 +277,9 @@ SWE_CHAT_*/
 # Small, reviewed, non-sensitive fixtures may be committed under these paths.
 !tests/fixtures/**/*.jsonl
 !examples/**/*.jsonl
+!examples/evaluation/baseline.json
+!examples/evaluation/echo.json
+!examples/evaluation/context.json
 
 *.md
 private_share_v3/

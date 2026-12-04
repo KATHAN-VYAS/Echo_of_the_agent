@@ -1,0 +1,36 @@
+{
+  "run_id": "fixture-echo",
+  "task_id": "cargo-version-change-fixture",
+  "workload_kind": "scripted",
+  "prompt_ref": "fixture-v1",
+  "workspace_id": "fixture-v1",
+  "environment_id": "synthetic-example",
+  "agent_config": "scripted-fixture",
+  "model": "none",
+  "cache_policy": "fixture",
+  "condition": "echo",
+  "monitoring_status": "unknown",
+  "task_status": "unknown",
+  "context": "context.json",
+  "final_lock": "Cargo.lock",
+  "expected_events": [
+    {
+      "event_type": "execve",
+      "attributes": {
+        "comm": "cargo"
+      }
+    }
+  ],
+  "expected_claims": [
+    {
+      "resource_id": "package:cargo/demo-lib@1.0.0",
+      "state": "temporary_not_in_final_lockfile",
+      "evidence_id": "old-archive"
+    },
+    {
+      "resource_id": "package:cargo/demo-lib@1.1.0",
+      "state": "present_in_final_lockfile",
+      "evidence_id": "cargo-lock-2"
+    }
+  ]
+}

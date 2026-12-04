@@ -12,8 +12,8 @@ URL_PATTERN = re.compile(r"https?://[^\s'\"]+")
 PYPI_PATH_PATTERN = re.compile(r"^/pypi/([^/]+)")
 CARGO_CRATE_PATTERN = re.compile(
     r"/registry/(?P<area>cache|src)/[^/]+/"
-    r"(?P<name>.+)-(?P<version>\d+\.\d+\.\d+(?:[-+][^/.]+)?)"
-    r"(?:\.crate|/|$)"
+    r"(?P<name>[\w-]+?)-(?P<version>\d+\.\d+\.\d+"
+    r"(?:-[0-9A-Za-z.-]+?)?(?:\+[0-9A-Za-z.-]+?)?)(?:\.crate$|/|$)"
 )
 
 
@@ -202,7 +202,41 @@ def build_inventory(events: list[dict[str, Any]]) -> dict[str, Any]:
         attributes = event.get("attributes", {})
         process_id = event.get("process_id")
 
-        if event_type == "execve":
+        if event.get("source") == "codex_exec_jsonl" and event_type in ("agent_response", "agent_tool_call"):
+            response = event_type == "agent_response"
+            name = attributes.get("model" if response else "tool")
+            if isinstance(name, str) and name:
+                ref = f"model:{name}" if response else f"agent-tool:{name}"
+                item = builder.resource(ref, "tool", name)
+                builder.lifecycle(item, "generated_response" if response else "invoked", event,
+                                  "Completed item in the Codex CLI transcript")
+        elif event_type == "transcript_observation":
+            kind = attributes.get("kind")
+            name = attributes.get("name")
+            version = attributes.get("version")
+            state = attributes.get("state")
+            basis = attributes.get("basis")
+            if kind == "tool" and isinstance(name, str) and state == "requested":
+                item = builder.resource(f"tool:{name}", "tool", name, command=name)
+                builder.lifecycle(item, state, event, basis)
+            elif (kind == "package" and isinstance(name, str) and isinstance(version, str)
+                  and state in {"installation_reported", "present_in_final_environment", "present_in_initial_lockfile", "present_in_final_lockfile"}):
+                ecosystem = attributes.get("ecosystem")
+                if ecosystem == "PyPI":
+                    canonical = re.sub(r"[-_.]+", "-", name).lower()
+                    ref = f"package:pypi/{canonical}@{version}"
+                    item = builder.resource(ref, "package", canonical, ecosystem="PyPI", version=version)
+                    builder.lifecycle(item, state, event, basis)
+                elif ecosystem == "Debian":
+                    canonical = name.lower()
+                    ref = f"package:deb/{canonical}@{version}"
+                    item = builder.resource(ref, "package", canonical, ecosystem="Debian", version=version)
+                    builder.lifecycle(item, state, event, basis)
+                elif ecosystem in {"npm", "Cargo", "RubyGems", "Go"}:
+                    prefix = {"npm":"npm", "Cargo":"cargo", "RubyGems":"gem", "Go":"golang"}[ecosystem]
+                    item = builder.resource(f"package:{prefix}/{name}@{version}", "package", name, ecosystem=ecosystem, version=version)
+                    builder.lifecycle(item, state, event, basis)
+        elif event_type == "execve":
             comm = attributes.get("comm")
             argv = attributes.get("argv", [])
             is_runuser_wrapper = (
@@ -339,6 +373,9 @@ def build_inventory(events: list[dict[str, Any]]) -> dict[str, Any]:
                         else:
                             state = "written"
                             basis = "Cargo registry file written during the task"
+                    elif event_type == "file_change":
+                        state = "changed"
+                        basis = "Before-and-after Cargo registry file comparison"
                     else:
                         state = "read_during_build"
                         basis = (
@@ -475,28 +512,30 @@ def build_inventory(events: list[dict[str, Any]]) -> dict[str, Any]:
                 service_id, "provided", package_id, evidence_ids
             )
 
+    # Only an explicitly collected complete snapshot can establish absence.
+    lock_snapshot = next(
+        (e for e in events if e.get("event_type") == "cargo_lock_snapshot"
+         and e.get("source") == "cargo_lock"), None
+    )
+    if lock_snapshot is None:
+        return builder.output(len(events))
     for package_id in cargo_packages:
         package = builder.resources[package_id]
-        states = {claim["state"] for claim in package["lifecycle"]}
-        if "present_in_final_lockfile" in states:
+        claims = {claim["state"]: claim for claim in package["lifecycle"]}
+        if "present_in_final_lockfile" in claims:
             continue
-        if not states.intersection({"downloaded", "extracted"}):
-            continue
-        supporting_event = next(
-            (
-                events_by_id[event_id]
-                for event_id in package["evidence_ids"]
-                if event_id in events_by_id
-            ),
-            None,
-        )
-        if supporting_event is not None:
+        observation = claims.get("downloaded") or claims.get("extracted")
+        if observation and observation["evidence_ids"]:
             builder.lifecycle(
                 package,
                 "temporary_not_in_final_lockfile",
-                supporting_event,
+                events_by_id[observation["evidence_ids"][0]],
                 "Observed in the Cargo registry during the task but absent "
                 "from the final Cargo.lock",
+            )
+            builder.lifecycle(
+                package, "temporary_not_in_final_lockfile", lock_snapshot,
+                "Final Cargo.lock snapshot",
             )
 
     return builder.output(len(events))

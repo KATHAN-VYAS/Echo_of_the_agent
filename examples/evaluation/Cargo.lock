@@ -1,0 +1,15 @@
+version = 4
+
+[[package]]
+name = "fixture-app"
+version = "0.1.0"
+
+[[package]]
+name = "demo-lib"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "locked-only"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"

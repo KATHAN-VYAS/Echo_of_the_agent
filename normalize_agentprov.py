@@ -79,9 +79,6 @@ def normalize_runtime_event(
 def normalize_file_change(
     run_id: str, index: int, change: dict[str, Any]
 ) -> dict[str, Any]:
-    # TODO: Return the normalized file-change event. This function currently
-    # returns None because its return block was displaced below
-    # normalize_cargo_lock_package(). Fix this together with a regression test.
     # The full unified diff may contain source code or secrets. Keep only the
     # evidence metadata in the normalized event; the original context remains
     # available separately when detailed inspection is authorized.
@@ -89,6 +86,14 @@ def normalize_file_change(
         key: value
         for key, value in change.items()
         if key != "unified_diff"
+    }
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "event_id": f"file-change-{index}",
+        "run_id": run_id,
+        "source": "record_file_diff",
+        "event_type": "file_change",
+        "attributes": attributes,
     }
 
 
@@ -111,16 +116,6 @@ def normalize_cargo_lock_package(
             if package.get(key) is not None
         },
     }
-
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "event_id": f"file-change-{index}",
-        "run_id": run_id,
-        "source": "record_file_diff",
-        "event_type": "file_change",
-        "attributes": attributes,
-    }
-
 
 def normalize_context(context: dict[str, Any]) -> list[dict[str, Any]]:
     run_id = context.get("run_id")
@@ -153,6 +148,21 @@ def normalize_context(context: dict[str, Any]) -> list[dict[str, Any]]:
         for index, package in enumerate(cargo_packages, start=1)
         if isinstance(package, dict)
     )
+    if context.get("cargo_lock_status") == "present":
+        if "cargo_lock_packages" not in context or not all(
+            isinstance(p, dict) and all(isinstance(p.get(k), str) and p[k] for k in ("name", "version"))
+            and ("source" not in p or isinstance(p["source"], str) and p["source"])
+            for p in cargo_packages
+        ):
+            raise ValueError("complete Cargo.lock snapshot requires a valid package list")
+        normalized.append({
+            "schema_version": SCHEMA_VERSION,
+            "event_id": "final-cargo-lock",
+            "run_id": run_id,
+            "source": "cargo_lock",
+            "event_type": "cargo_lock_snapshot",
+            "attributes": {"package_count": len(cargo_packages)},
+        })
     return normalized
 
 
