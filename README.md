@@ -1,257 +1,83 @@
 # Echo of the Agent
 
-**Course:** CMSC818I - Advanced Topics in Computer Systems; Large Language Models, Security, and Privacy
-**Project type:** Course project  
+Echo builds a **development-time AI Bill of Materials (AI-BOM)** for a coding-agent task. A final-state SBOM helps answer what is in the resulting software. Echo helps answer what packages, tools, files, and external services the agent encountered while working, and what evidence supports each observation. This distinction matters when an agent tries a dependency, switches versions, or uses a helper that never appears in the finished project.
 
-## Team
+**CMSC818I course project** · Mingyoung Ban, Kathan Paresh Vyas, and Chirag Adwani
 
-- Mingyoung Ban
-- Kathan Paresh Vyas
-- Chirag Adwani
+## How it works
 
-## Project idea
-
-AI coding agents can install packages, download files, run scripts, call tools, and later remove some of those resources before a project is finished. A conventional Software Bill of Materials (SBOM) primarily reports what remains in the final codebase or build artifact. It can therefore miss temporary dependencies, failed installation attempts, exploratory downloads, and other resources that shaped the agent's development process.
-
-**Echo of the Agent** investigates how to create a lightweight, evidence-based record of an AI coding agent's activity during a software task. We call this record a **Development-Time AI Bill of Materials (AI-BOM)**. Its purpose is to preserve an auditable "echo" of the external resources and tool actions involved while an agent creates or changes code.
-
-## Research question
-
-> What development-time resources used by an AI coding agent are absent from a final-state SBOM, and can simple activity evidence recover and classify them?
-
-## Midterm goal
-
-For the midterm, we will build a small prototype around one controlled coding task performed by **Codex** in an isolated local workspace.
-
-The prototype will collect:
-
-- The task prompt and available agent/tool activity.
-- Terminal and package-manager output.
-- Before-and-after snapshots of the project workspace.
-- A final SBOM of the completed project.
-
-We will use these artifacts to produce a small Development-Time AI-BOM that classifies observed resources into categories such as:
-
-| Category | Meaning |
-|---|---|
-| Final dependency | Installed or used by the agent and retained in the completed project. |
-| Temporary helper | Used during development but removed before the final state. |
-| External resource | A downloaded file, dataset, script, or URL used during the task. |
-| Failed attempt | A package or resource the agent attempted to use but could not successfully acquire or execute. |
-
-### Midterm experiment
-
-We will give Codex a bounded Python coding task in a clean repository. After the agent completes the task, we will compare:
-
-1. A conventional final-state SBOM, generated from the completed project.
-2. Our evidence-based Development-Time AI-BOM.
-
-The experiment will help us learn whether the development-time record identifies resources that the final SBOM does not show. This is a feasibility study, not a claim that one task proves broad effectiveness.
-
-## Initial system design
+1. **Run a task.** The SetupBench runner checks out the case's repository revision, prepares a fresh Linux container, and runs shell commands selected by a host-controlled Codex agent. A separate benchmark command checks whether the setup succeeded.
+2. **Collect observations.** Echo uses command transcripts, supported package-manager output, lockfile observations, and available environment snapshots. An optional AgentProvenance sensor adds selected Linux process, file, and network events scoped to the benchmark container.
+3. **Build the inventory.** Echo normalizes observations into events, groups them by resource, and attaches lifecycle claims and evidence IDs. A lockfile entry supports a resolution or presence claim. Package-manager output can support a reported installation. A process execution event supports an execution claim for the observed tool.
+4. **Export and evaluate.** Echo exports a CycloneDX 1.7 JSON BOM and checks it against the schema and available evidence. An optional separate model call generates a second BOM for comparison with the evidence-based inventory. The deterministic exporter works without that call.
 
 ```mermaid
 flowchart LR
-    A[Codex coding task] --> B[Evidence collection]
-    B --> C[Event normalization]
-    C --> D[Resource and lifecycle classification]
-    D --> E[Development-Time AI-BOM]
-
-    B --> F[Prompt and agent activity]
-    B --> G[Terminal and package logs]
-    B --> H[Workspace snapshots]
-    H --> I[Final-state SBOM]
-
-    E --> J[Comparison]
-    I --> J
+    A[SetupBench case] --> B[Codex task in fresh container]
+    B --> C[Benchmark success check]
+    B --> D[Transcripts, package observations, optional sensor events]
+    D --> E[Normalized events and resource inventory]
+    E --> F[CycloneDX 1.7 AI-BOM]
+    F --> G[Evidence review and advisory screening]
 ```
 
-## Expected final-project outcome
+A component can include a name, version, ecosystem, type, and stable reference. Echo stores its evidence IDs and lifecycle claims in CycloneDX properties such as `echo:evidence_ids` and `echo:lifecycle_claims`. The IDs point back to the saved observations. Package evidence includes supported pip and apt output, Python environment snapshots, and supported lockfiles such as npm, Cargo, Bundler, Go, Poetry, and Pipenv files. Coverage varies with the available artifacts and the parser.
 
-By the final report, we aim to deliver a reusable prototype that can:
+## Evaluation results
 
-- Collect development-time evidence from a local AI coding-agent session.
-- Map tool activity, package installation output, file changes, and external resources to a single coding task.
-- Distinguish retained dependencies from temporary, failed, or removed resources.
-- Export a structured Development-Time AI-BOM in JSON, with a path toward CycloneDX-compatible output.
-- Compare the Development-Time AI-BOM with a conventional SBOM and explain the differences.
-- Evaluate the approach on multiple controlled coding tasks and document its limitations, including incomplete logs, ambiguous resource usage, and false classifications.
+The main benchmark used repository setup tasks from [Microsoft SetupBench](https://github.com/microsoft/SetupBench). Task completion, BOM generation, and BOM accuracy are separate outcomes. The benchmark's success command measures task completion. Measuring BOM accuracy requires independently reviewed evidence.
 
-The final project will focus on practical auditability and reproducibility. It will not attempt to prove that every observed resource is malicious or that an AI-BOM alone prevents software supply-chain attacks.
+| Measure | Earlier SetupBench study | Later AgentProvenance reruns |
+| --- | ---: | ---: |
+| Cases verified | 22 | 22 |
+| Benchmark checks passed | 13 | 15 |
+| Evidence-based BOMs generated | 22 | 22 |
+| Mean agent task tokens | 91,076 (n = 20) | 96,781 (n = 22) |
+| Mean separate model-BOM tokens | 44,576 (n = 20) | Step skipped |
+| Mean recorded agent time | 133.50 s (n = 22) | 103.57 s (n = 22) |
 
-## Project status
+The later reruns retained 602,900 scoped sensor events. The earlier token means use the recorded values for each stage, with different contributing cases possible. Neither main SetupBench study used matched baseline trials, so the figures describe observed costs and cannot isolate Echo's overhead. The table reports agent time, which excludes BOM processing. The saved studies are separate under `experiment-results/setupbench-study/` and `experiment-results/setupbench-agentprov-study/`.
 
-**Current phase:** Midterm prototype and experiment design.  
-**Initial agent environment:** Codex running locally with a dedicated experiment workspace.  
-**Planned expansion:** More tasks, stronger evidence collection, improved lifecycle classification, and structured AI-BOM export.
+The advisory screen used the **earlier evidence-based BOMs**. The deps.dev API returned advisory records for 41 of 350 successfully looked-up PyPI versions, out of 359 queried. A preliminary OSV screen returned advisory records for 13 of 411 Ubuntu 22.04 package versions queried. That screen queried binary names directly, which can miss advisories indexed by source package name. Review a match alongside the lifecycle evidence and exposure conditions before deciding how to respond.
 
-## Repository structure
+Separate experiments explored package identity and lifecycle evidence using 30 LibHalluBench-derived runs and six new runs based on SWE-Chat prompts. One enriched BOM preserved a failed install and import attempt that was absent from the final source and environment. These experiments and the repository's Rust preflight, retrospective package, incident scoping, and synthetic package lab workflows are separate from the SetupBench results above.
 
-```text
-Echo_of_the_agent/
-├── README.md
-├── scenario-repo/        # Controlled coding task workspace
-├── evidence/             # Logs, snapshots, and SBOM outputs
-├── scripts/              # Evidence collection and AI-BOM generation
-├── output/               # Generated AI-BOM records
-└── docs/                 # Report figures and supporting documentation
-```
+## Quick start
 
-## Running the evaluation
+Use Python 3.11 or later. Install the dependencies in a virtual environment with `python -m pip install -r requirements.txt`. Installing the pinned AgentProvenance Python package requires Git.
 
-### Preparing an original SetupBench environment
-
-Install and start Docker with Linux-container support. The runner pulls the scenario's
-base image on first use and records its resolved image ID and available registry
-digests. It clones the scenario repository on the host, checks out its declared
-commit, copies it into a fresh container at `/testbed`, and records the resolved
-commit. The container stays running for the agent and verification steps.
+Replay the bundled fixtures from the repository root. This requires neither Docker nor Codex and writes to fresh output directories:
 
 ```console
-python setupbench_container.py prepare --scenarios datasets/setupbench-subset/scenarios/repo_setup.jsonl --instance habitat-5826ff8 --output experiment-results/habitat-original-01
-python setupbench_container.py run --run experiment-results/habitat-original-01 -- AGENT_COMMAND
-python setupbench_container.py verify --run experiment-results/habitat-original-01
+python evaluate.py run examples/evaluation/baseline.json --output experiment-results/demo/baseline
+python evaluate.py run examples/evaluation/echo.json --output experiment-results/demo/echo
+python evaluate.py report experiment-results/demo/baseline experiment-results/demo/echo --output experiment-results/demo
 ```
 
-Replace `AGENT_COMMAND` with an agent executable and arguments available **inside
-the container**. Give it the original prompt from `scenario.json` and configure
-its authentication and tool permissions for the isolated environment. This
-runner does not install or authenticate an agent. `run` records wall time and
-the agent process exit code in `agent-measurement.json`. The separate `verify`
-step runs the scenario's success command and saves `verification.json`.
+The fixtures illustrate the evidence and report formats. Their task outcomes and performance measurements are unknown.
 
-Use a fresh output directory and a fresh container for each trial. The output
-folder retains the checked-out repository and metadata. The container is left
-running so it can be inspected and its evidence collected. Remove it explicitly
-with Docker when it is no longer needed. Node images hosted in the upstream
-registry may require registry access.
-
-The current runner prepares the original environment and runs a supplied agent.
-AgentProvenance collection, provider token capture, Echo manifest generation,
-and automated baseline-versus-Echo orchestration are not yet connected to this
-runner. The existing Rust preflight workflow remains available separately.
-
-For the host-controlled Codex pilot, prepare a container as above, then run:
-
-Evidence capture recognizes npm package-lock/shrinkwrap, Cargo.lock, Gemfile.lock,
-go.sum, poetry.lock and Pipfile.lock in the initial checkout and, where readable,
-in the container after verification. The `present_in_initial_lockfile` and
-`present_in_final_lockfile` claims mean only that a version is listed in that
-file; the latter is a post-verification observation, not necessarily the state
-at the moment the agent stopped. Collection errors are recorded in
-`lockfile-observations.json`. Shell tool names are requests inferred from the
-transcript; they do not prove execution. This is not an exhaustive process or
-package monitor: child processes, unsupported lock formats, transient packages,
-other workspaces, truncated/redirected output and container changes after the
-snapshot can be missed. No kernel-level process sensor is active. Previously
-generated BOMs are not automatically updated.
+For real SetupBench runs, use Docker with Linux containers, Git, and an authenticated Codex CLI on the host. Place `dependency_resolution.jsonl` and `repo_setup.jsonl` from the selected SetupBench revision under `datasets/setupbench-subset/scenarios/`. Use a model available to your Codex account. The command below selects one repository setup case and incurs agent model usage:
 
 ```console
-python setupbench_codex.py --run experiment-results/habitat-original-01 --model gpt-6.2-astra
-python setupbench_container.py verify --run experiment-results/habitat-original-01
-python setupbench_evidence.py --run experiment-results/habitat-original-01
-python evaluate.py run experiment-results/habitat-original-01/echo-manifest.json --output experiment-results/habitat-original-01/evaluation --bom-model gpt-6.2-astra
+python setupbench_batch.py --output experiment-results/my-setupbench-study --model gpt-6.2-astra --only python-hyper-rfc3986-75e77ba --batch-size 1 --skip-model-bom
 ```
 
-The controller asks a separate Codex session for each shell command and executes
-that command inside the container. It records model usage and command results.
-The resulting Echo context describes shell invocations and selected observations
-from command output and a post-run Python package snapshot. It does not collect
-AgentProvenance telemetry.
+Use `--agentprov` to require the native sensor in the Windows and WSL setup. This mode expects Docker Desktop's WSL backend, root access in the WSL `Ubuntu` distribution, kernel support for BPF, and the verified native sensor at `experiment-results/agentprov-tooling/agentprov-sensor`. The runner checks whether it can observe an exec event for the exact container before starting the agent. Sensor and transcript-only experiments should use separate output directories. Dataset records and experiment outputs are local and excluded from Git.
 
-To reprocess a completed run without overwriting earlier evidence, use a new
-directory. The evidence collector reads the command transcript and queries the
-still-running container with Python's distribution metadata API:
+## Repository guide
 
-```console
-python setupbench_evidence.py --run experiment-results/setupbench-six-pilot-02 --output experiment-results/setupbench-six-pilot-02/python-evidence
-python evaluate.py run experiment-results/setupbench-six-pilot-02/python-evidence/echo-manifest.json --output experiment-results/setupbench-six-pilot-02/python-evaluation
-```
-
-The inventory records tool names as requested when they appear as command
-tokens. It records Debian packages when the apt output reports a package was
-set up and Python packages when pip reports a successful installation. Python
-distributions found in the separate post-run snapshot are marked present in
-the final environment. Snapshot time and collection errors are recorded.
-These observations do not establish complete historical package coverage.
-
-Use Python 3.11 or later. To replay saved contexts and validate CycloneDX 1.7 exports, install the pinned exporter and its schema validator in your Python environment.
-
-```console
-python -m pip install "cyclonedx-python-lib[json-validation]==11.7.0"
-python evaluate.py run examples/evaluation/baseline.json --output experiment-results/pilot/baseline
-python evaluate.py run examples/evaluation/echo.json --output experiment-results/pilot/echo
-python evaluate.py report experiment-results/pilot/baseline experiment-results/pilot/echo --output experiment-results/pilot
-```
-
-The shipped fixture has two observed Cargo versions. One also appears in the final lockfile, one appears only in runtime evidence, and a third version appears only in the lockfile. The manifest leaves task outcome, monitoring status and agent usage unknown because the fixture contains synthetic records. It exercises the stages and review sheet; overhead estimates require measured trials.
-
-### Real-model Rust comparison
-
-The JSON examples above exercise the parser and exporter. Both fixtures declare unknown outcomes and monitoring status, so neither qualifies for a performance median. A metric's `n` counts eligible trials with an actual value for that metric.
-
-The measured pilot uses the Habitat and Servo revisions from Microsoft's [SetupBench Rust scenario records](https://github.com/microsoft/SetupBench/blob/041a412f01348c2a6f8b1b6a910138fe01885aee/setupbench/scenarios/repo_setup.jsonl). It adapts those scenarios into a Rust setup preflight. The original benchmark bootstraps each project in a fresh Ubuntu 22.04 image. In this pilot, the model receives workspace member patterns and selected lock records from the pinned files, generates Rust source with two public constants, and a separate Rust compilation checks their types and values against both original TOML files. Source answers must contain literal declarations. Runs require an authenticated Codex CLI and rustc. Each run uses a fresh directory.
-
-```console
-python setupbench_rust.py habitat baseline --inputs experiment-results/inputs --fetch --output experiment-results/habitat-base-1 --model gpt-6.2-astra
-python setupbench_rust.py habitat echo --inputs experiment-results/inputs --output experiment-results/habitat-echo-1 --model gpt-6.2-astra
-python evaluate.py run experiment-results/habitat-base-1/manifest.json --output experiment-results/habitat-base-1/evaluation
-python evaluate.py run experiment-results/habitat-echo-1/manifest.json --output experiment-results/habitat-echo-1/evaluation --bom-model gpt-6.2-astra --bom-package syn
-python evaluate.py report experiment-results/habitat-base-1/evaluation experiment-results/habitat-echo-1/evaluation --output experiment-results/habitat-report
-```
-
-Use `servo` to select the second pinned project. Alternate condition order across repetitions. Both conditions archive the Codex JSONL for timing and provider usage. During Echo runs, the recorder also captures completed model responses and tool events live, then records the generated source file. This is the midterm transcript-and-workspace collection method. It measures evidence visible at that boundary. The Linux AgentProvenance collector is a separate experiment configuration.
-
-Echo makes a second model call with the evidence records. Its response is saved as `model-bom.cdx.json` and checked for CycloneDX 1.7 validity, component identity, lifecycle states and evidence IDs against the scoped inventory. `--bom-package syn` includes every runtime resource and the task-relevant locked versions of syn. The regular `bom.cdx.json` includes the entire external lockfile inventory. The model's original response, usage and timing are retained under `model-generation/`.
-
-The report gives separate coding, BOM-generation and combined token counts. Cached input is already included in provider input tokens. A failed trial remains visible in the individual results. A missing platform-specific resource measurement has its own zero sample count.
-
-### Measuring a trial
-
-1. Give each repetition its own `run_id`. Restore the same starting workspace, environment and cache policy for each condition. Use the same task acceptance check. Alternate the order of baseline and Echo across repetitions. Keep agent tasks and fixed scripted workloads in separate groups.
-2. Start the baseline with monitoring off. For Echo, use your configured AgentProvenance launcher and sensor on the Linux VM. Wrap the actual workload command (or the monitored launcher) with `record`. It inherits the terminal, records UTC boundaries and exit status, and writes metrics even when the command fails.
-3. After the workload ends, record the task acceptance outcome in the manifest. Save the final `Cargo.lock` from that exact trial. For an Echo run, supply either an exported context or a live AgentProvenance store. If the monitoring system assigned a different run ID, set `capture_run_id` to that ID. The evaluator checks the context against it.
-4. Run `evaluate.py run` for each manifest and pass all result directories to `report`. A run requires a fresh output directory. Reports can be regenerated after manual review.
-
-For example, in a prepared Rust workspace with an existing lockfile and offline dependencies, this records a fixed Cargo workload. Replace the command after `--` with the agent or monitored launcher for the corresponding trial.
-
-```console
-python evaluate.py record --run-id cargo-base-01 --output baseline-metrics.json --cwd /path/to/task -- cargo check --locked --offline
-```
-
-On Linux the recorder uses `wait4` for CPU and peak process RSS. To include a separately running sensor, place the trial processes in a dedicated cgroup v2 and pass `--cgroup /sys/fs/cgroup/TRIAL` before `--`. The recorder reads that group's CPU counter and samples charged memory every 50 ms. The operator controls process membership. Use the same scope for the baseline. Individual process peaks and cgroup memory are reported separately.
-
-### Dataset inputs
-
-Start with the two [example manifests](examples/evaluation/). Paths in a manifest resolve relative to that manifest. CLI paths resolve from the current directory.
-
-| Field | Meaning |
+| Path | Purpose |
 | --- | --- |
-| `run_id`, `task_id`, `condition` | Unique repetition ID, task ID, and `baseline` or `echo`. |
-| `workload_kind`, `prompt_ref`, `workspace_id`, `environment_id`, `agent_config`, `model`, `cache_policy` | Grouping fields. Use stable identifiers for the prompt, starting snapshot, VM/toolchain, and configuration. Use `scripted` or `agent` for workload kind. |
-| `task_status`, `monitoring_status` | Acceptance outcome (`success`, `failed`, `interrupted`, `unknown`) and observed sensor state (`on`, `off`, `unknown`). Record the acceptance outcome separately from the workload command's exit code. |
-| `agent_metrics` | Optional path to the JSON written by `record`. Its run ID must match the manifest. |
-| `usage` | Optional object with provider-reported `input_tokens`, `output_tokens` and recorded `tool_calls`. Omit missing values or use JSON `null`. |
-| `context`, `capture_run_id`, `final_lock` | Saved AgentProvenance context, optional sensor run ID and independent final lockfile. A live filtered import can replace the saved context. |
-| `evidence_files` | Optional map of expected evidence sources to paths, such as `{"sensor_log":"sensor.log","transcript":"session.jsonl"}`. Checks record availability and sizes. |
-| `expected_events`, `expected_claims` | Optional controlled checks. Supply event types and selected raw attributes, or resource IDs, lifecycle states and supporting event IDs. The Echo example contains both shapes. |
+| `setupbench_batch.py`, `setupbench_container.py`, `setupbench_codex.py` | Prepare cases, run the agent, verify outcomes, and aggregate batch results. |
+| `setupbench_evidence.py`, `setupbench_agentprov.py` | Collect package observations and optional container telemetry. |
+| `import_agentprov.py`, `normalize_agentprov.py`, `build_inventory.py` | Import observations and turn them into events and resource claims. |
+| `export_cyclonedx.py`, `evaluate.py`, `evaluation_checks.py`, `model_bom.py` | Export BOMs, run checks and reports, and optionally generate a model BOM. |
+| `regenerate_saved_boms.py` | Rebuild the earlier study BOMs from saved evidence without rerunning the task agent. |
+| `scan_bom_advisories.py`, `scan_ubuntu_boms.py` | Screen packages in the earlier study against deps.dev and OSV. |
+| `scripts/`, `autonomous_dev_package_lab.py`, `dependency_track_experiment/` | Supporting experiments and utilities. |
 
-For a live import, omit `context` and point the evaluator to the existing collector store, executable, completed task workspace and optional isolated Cargo home.
+A batch writes per-case artifacts under `runs/`, exported BOMs under `boms/`, and summaries under `reports/` in its output directory. Per-case artifacts include the benchmark verification output. The evaluator also writes normalized events, a resource inventory, and stage checks.
 
-```console
-python evaluate.py run echo-run.json --output experiment-results/echo-01 --data-dir /path/to/store --agentprov-bin /path/to/agentprov --workspace /path/to/completed-task --cargo-home /path/to/cargo-home
-```
+## Scope and limitations
 
-### Reading the results
-
-Each run writes `result.json` with task and evaluation status, measurements, stage checks and artifact sizes. The Echo run also writes its imported context, normalized JSONL, resource inventory, BOM, and a copy of the supplied final lockfile. Import accounting distinguishes filtered records, malformed records and imported events when upstream page counts exist. Older contexts can still be replayed. A complete lock snapshot is required to classify a downloaded or extracted package as temporary. A supplied final lockfile enables independent reconciliation and review of historical visibility.
-
-Open `review.csv` in an Echo run directory. For each sampled row, find the named evidence IDs in `normalized-events.jsonl`, check the original observation and compare the package name and version with the saved `Cargo.lock`. Fill in `reviewer_decision` with `supported`, `unsupported` or `uncertain`, and put the reasoning in `notes`. Leave unreviewed rows blank. Sampling is deterministic and defaults to five observed-and-retained and five observed-but-absent claims per run. Set `--sample-size` to change the maximum per group.
-
-`comparison.json` and `report.md` show individual runs, task outcomes, eligible sample sizes, condition medians, absolute differences and percentage differences where the baseline is nonzero. Replayed and live imports are grouped separately. End-to-end time combines agent wall time with the four Echo stage times. An absent agent measurement stays unavailable. Eligible historical-visibility counts use the external Cargo package name/version pairs in the supplied lockfile. Human-supported counts apply only to reviewed claims.
-
-Run the regression suite with `python -m unittest discover -v`.
-
-## Intended use
-
-This repository is an academic research prototype for CMSC818I. It is designed to study visibility into AI-agent development activity, not to serve as a production security product.
+Echo is a research prototype for audit and incident review. Its BOM reflects the evidence it received. A passing task check and a schema-valid BOM establish different properties, and neither establishes capture completeness. Container telemetry covers selected event types. Kernel-level event loss is unknown, TLS plaintext capture is disabled, and container attribution alone cannot tie each event to a specific agent command. Preserve original evidence for review and inspect commands, paths, and network metadata before sharing artifacts. Broader ecosystem coverage, independently reviewed reference inventories, and matched baseline trials are needed to measure accuracy and overhead.
