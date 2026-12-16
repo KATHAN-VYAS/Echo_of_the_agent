@@ -28,7 +28,7 @@ A component can include a name, version, ecosystem, type, and stable reference. 
 The main benchmark used repository setup tasks from [Microsoft SetupBench](https://github.com/microsoft/SetupBench). Task completion, BOM generation, and BOM accuracy are separate outcomes. The benchmark's success command measures task completion. Measuring BOM accuracy requires independently reviewed evidence.
 
 | Measure | Earlier SetupBench study |
-| --- | ---: |
+| --- | --- |
 | Cases verified | 22 | 
 | Benchmark checks passed | 13 | 
 | Evidence-based BOMs generated | 22 | 
