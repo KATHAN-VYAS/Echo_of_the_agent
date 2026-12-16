@@ -27,15 +27,14 @@ A component can include a name, version, ecosystem, type, and stable reference. 
 
 The main benchmark used repository setup tasks from [Microsoft SetupBench](https://github.com/microsoft/SetupBench). Task completion, BOM generation, and BOM accuracy are separate outcomes. The benchmark's success command measures task completion. Measuring BOM accuracy requires independently reviewed evidence.
 
-| Measure | Earlier SetupBench study | Later AgentProvenance reruns |
-| --- | ---: | ---: |
-| Cases verified | 22 | 22 |
-| Benchmark checks passed | 13 | 15 |
-| Evidence-based BOMs generated | 22 | 22 |
-| Mean agent task tokens | 91,076 (n = 20) | 96,781 (n = 22) |
-| Mean separate model-BOM tokens | 44,576 (n = 20) | Step skipped |
-| Mean recorded agent time | 133.50 s (n = 22) | 103.57 s (n = 22) |
-
+| Measure | Earlier SetupBench study |
+| --- | ---: |
+| Cases verified | 22 | 
+| Benchmark checks passed | 13 | 
+| Evidence-based BOMs generated | 22 | 
+| Mean agent task tokens | 91,076 (n = 20) | 
+| Mean separate model-BOM tokens | 44,576 (n = 20) | 
+| Mean recorded agent time | 133.50 s (n = 22) | 
 The later reruns retained 602,900 scoped sensor events. The earlier token means use the recorded values for each stage, with different contributing cases possible. Neither main SetupBench study used matched baseline trials, so the figures describe observed costs and cannot isolate Echo's overhead. The table reports agent time, which excludes BOM processing. The saved studies are separate under `experiment-results/setupbench-study/` and `experiment-results/setupbench-agentprov-study/`.
 
 The advisory screen used the **earlier evidence-based BOMs**. The deps.dev API returned advisory records for 41 of 350 successfully looked-up PyPI versions, out of 359 queried. A preliminary OSV screen returned advisory records for 13 of 411 Ubuntu 22.04 package versions queried. That screen queried binary names directly, which can miss advisories indexed by source package name. Review a match alongside the lifecycle evidence and exposure conditions before deciding how to respond.
